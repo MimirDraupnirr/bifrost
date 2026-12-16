@@ -96,6 +96,7 @@ func newServer(cfg *Config, configPath string) *server {
 	s.mux.HandleFunc("GET /ui/client/detect", s.clientDetect)
 	s.mux.HandleFunc("POST /ui/update", s.doUpdate)
 	s.mux.HandleFunc("POST /ui/batch/start", s.batchStartHandler)
+	s.mux.HandleFunc("POST /ui/batch/reseed", s.reseed)
 	s.mux.HandleFunc("POST /ui/batch/stop", s.batchStopHandler)
 	s.mux.HandleFunc("GET /ui/batch/status", s.batchStatusHandler)
 	s.mux.HandleFunc("GET /ui/batch/list", s.batchListHandler)
@@ -821,7 +822,7 @@ func (s *server) publish(w http.ResponseWriter, r *http.Request) {
 		if remote {
 			savePath = pathDir(j.Path)
 		}
-		if aerr := tc.Add(r.Context(), personalized, savePath, clientCfg.SkipCheck, clientCfg.Label); aerr != nil {
+		if aerr := addWithRetry(r.Context(), tc, personalized, savePath, clientCfg.SkipCheck, clientCfg.Label); aerr != nil {
 			resp["client_error"] = aerr.Error()
 		} else {
 			resp["client_added"] = clientCfg.Type

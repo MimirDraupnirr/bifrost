@@ -449,6 +449,8 @@ function batchRows(){const j=st.batchJob||{},jobRows=j.rows||[],running=!!j.runn
 const bNorm=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const bQ=()=>bNorm($('batchQ').value.trim());
 const bHl=t=>{const k=bQ(),i=k?bNorm(t).indexOf(k):-1;return i<0?esc(t):esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+k.length))+'</mark>'+esc(t.slice(i+k.length))};
+// Publiée mais refusée par le client (ligne du lot ou historique daté).
+const bReseed=r=>r.status===BS.pub&&String(r.detail||'').includes('publié ; client : ');
 const bSub=r=>[r.built||r.tmdb,r.edition&&'MusicBrainz : '+r.edition].filter(Boolean).join(' · ');
 function renderBatchTabs(rows,running){const n=new Map();rows.forEach(r=>n.set(r.status||'',(n.get(r.status||'')||0)+1));
   // Pendant un lot, « En attente » reste ouvert même vide : il se vide au fil du lot, la fin ouvre le résultat.
@@ -495,10 +497,12 @@ function renderBatchTable(){batchIntroFit();const {p,running,rows}=batchRows(),d
     sorted.map(r=>{const sub=bSub(r),lock=bPub(r);return `<div class="b ${r.pick&&!r.on&&!lock?'off':''} ${r.pick&&!running&&!lock?'pk':''}" data-p="${esc(r.path)}">${lock?`<span class="lock" title="Publié : ni republié ni resimulé">${ico('check')}</span>`:r.pick?`<input type="checkbox" ${r.on?'checked':''} ${running?'disabled':''} aria-label="Inclure ${esc(r.name)}">`:'<span></span>'}`+
       `<span class="nm" title="${esc(r.path)}"><b>${ico(r.is_dir===false?'file':'folder')}<span class="t">${bHl(r.name)}</span></b>${sub?`<small>${ico('st-built')}<span class="t">${bHl(sub)}</span></small>`:''}</span><span class="r">${human(r.size)}</span>`+
       (all?`<span class="st">${r.status?`<span class="bdg ${bBadge(r.status)}">${esc(r.status)}</span>`:'<span class="mut dash">—</span>'}</span>`:'')+
-      `<span class="det">${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.detail||r.url)}</a>`:r.detail?`<button type="button" class="det-pop" aria-haspopup="dialog">${esc(r.detail)}</button>`:'<span class="mut">pas encore examinée</span>'}</span><button type="button" class="zoom" title="Détails${[BS.rev,BS.sim,BS.rv,''].includes(r.status||'')?' et choix de l\'œuvre':''}" aria-label="Détails de ${esc(r.name)}">${ico('search')}</button></div>`}).join('');
+      `<span class="det">${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.detail||r.url)}</a>`:r.detail?`<button type="button" class="det-pop" aria-haspopup="dialog">${esc(r.detail)}</button>`:'<span class="mut">pas encore examinée</span>'}${bReseed(r)?' <button type="button" class="reseed">Remettre en seed</button>':''}</span><button type="button" class="zoom" title="Détails${[BS.rev,BS.sim,BS.rv,''].includes(r.status||'')?' et choix de l\'œuvre':''}" aria-label="Détails de ${esc(r.name)}">${ico('search')}</button></div>`}).join('');
   const m=$('batchMaster');if(m){m.checked=on===sel.length;m.indeterminate=on>0&&on<sel.length;m.onchange=()=>{sel.forEach(r=>m.checked?p.on.add(r.path):p.on.delete(r.path));renderBatchTable()}}
   $('batchList').querySelectorAll('.b[data-p]').forEach(row=>{const c=row.querySelector('input[type=checkbox]'),path=row.dataset.p;
     row.querySelector('.zoom').onclick=()=>bqOpen(st.batchVis,path);
+    const rs=row.querySelector('.reseed');
+    if(rs)rs.onclick=()=>run(rs,async()=>{await api('POST','/ui/batch/reseed',{path});toast('Remis en seed','ok');await batchPoll();if(st.batchPick)await batchPickLoad().catch(()=>{})});
     const dp=row.querySelector('.det-pop'),r=vis.find(x=>x.path===path);
     if(dp)dp.onclick=()=>{infoPop(dp,`<b>${r.status?`<span class="bdg ${bBadge(r.status)}">${esc(r.status)}</span> `:''}<span class="mono">${esc(r.name)}</span></b><p>${esc(r.detail)}</p><div class="row end"><button type="button" class="primary" id="popZoom">${ico('search')}Ouvrir la loupe</button></div>`);
       $('popZoom').onclick=()=>{$('bfPop').hidePopover();bqOpen(st.batchVis,path)}};
@@ -522,7 +526,7 @@ async function batchPoll(){clearTimeout(st.batchTimer);try{const j=await api('GE
 $('batchStart').onclick=()=>run($('batchStart'),async()=>{const dry=$('batchDry').checked,include=batchIncluded();
   if(include&&!include.length)return toast('Rien de coché ici : rien à traiter.','warn');
   if(!dry&&!(await Alert.fire({icon:'warning',titleText:`Publier ${include?include.length+' release(s)':'tout le dossier'} ?`,text:'Seul ce qui est sûr part ; le reste reste « à revoir » et t\'attend dans l\'onglet.',footer:'10 publications par minute au plus.',showCancelButton:true,confirmButtonText:'Oui, publier',cancelButtonText:'Annuler'})).isConfirmed)return;
-  await api('POST','/ui/batch/start',{path:$('batchPath').value.trim(),dry_run:dry,max:+$('batchMax').value||0,limit:+$('batchLimit').value||0,max_size:Math.round((+$('batchMaxSize').value||0)*1024**3),only_video:st.batchKind==='video',music:st.batchKind==='music',music_source:$('batchSrc').value,category_film:$('batchCatFilm').value,category_tv:$('batchCatTV').value,include});
+  await api('POST','/ui/batch/start',{path:$('batchPath').value.trim(),dry_run:dry,max:+$('batchMax').value||0,limit:+$('batchLimit').value||0,max_size:Math.round((+$('batchMaxSize').value||0)*1024**3),only_video:st.batchKind==='video',music:st.batchKind==='music',music_source:$('batchSrc').value,gap:+$('batchGap').value||0,category_film:$('batchCatFilm').value,category_tv:$('batchCatTV').value,include});
   toast(dry?'Simulation lancée':'Lot lancé','ok');st.batchTab=BS.wait;st.batchOffSet=null;await batchPoll();await batchPickLoad().catch(()=>{})});
 // Contenu : vidéos seulement, musique (un album = une release) ou tout. Les catégories film/série ne servent pas aux albums.
 function batchMode(){const m=st.batchKind==='music';$('batchSrcWrap').hidden=!m;$('batchCatFilm').parentElement.hidden=m;$('batchCatTV').parentElement.hidden=m;

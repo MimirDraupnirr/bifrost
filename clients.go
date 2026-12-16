@@ -169,6 +169,19 @@ func newTorrentClient(c ClientConfig) (torrentClient, error) {
 	return tc, nil
 }
 
+// decodeReply : json.Unmarshal qui dit QUI a répondu. Seul, « unexpected end of
+// JSON input » ne permet à personne de savoir quoi vérifier.
+func decodeReply(data []byte, from string, out any) error {
+	err := json.Unmarshal(data, out)
+	switch {
+	case err == nil:
+		return nil
+	case len(bytes.TrimSpace(data)) == 0:
+		return fmt.Errorf("%s : réponse vide (vérifie l'adresse, le port et un éventuel proxy) : %w", from, err)
+	}
+	return fmt.Errorf("%s : réponse illisible (%d octets) : %w", from, len(data), err)
+}
+
 func readBody(res *http.Response) ([]byte, error) {
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
@@ -268,7 +281,7 @@ func (q *qbitClient) List(ctx context.Context) ([]ClientTorrent, error) {
 		Tracker     string  `json:"tracker"`
 		MagnetURI   string  `json:"magnet_uri"`
 	}
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := decodeReply(data, "qBittorrent, liste des torrents", &raw); err != nil {
 		return nil, err
 	}
 	out := make([]ClientTorrent, 0, len(raw))
@@ -378,14 +391,14 @@ func (t *transmissionClient) call(ctx context.Context, method string, args any, 
 			Result    string          `json:"result"`
 			Arguments json.RawMessage `json:"arguments"`
 		}
-		if err := json.Unmarshal(data, &env); err != nil {
+		if err := decodeReply(data, "Transmission", &env); err != nil {
 			return err
 		}
 		if env.Result != "success" {
 			return errors.New("Transmission : " + env.Result)
 		}
 		if out != nil {
-			return json.Unmarshal(env.Arguments, out)
+			return decodeReply(env.Arguments, "Transmission, "+method, out)
 		}
 		return nil
 	}
@@ -468,14 +481,14 @@ func (d *delugeClient) call(ctx context.Context, method string, params []any, ou
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := json.Unmarshal(data, &env); err != nil {
+	if err := decodeReply(data, "Deluge, "+method, &env); err != nil {
 		return err
 	}
 	if env.Error != nil {
 		return errors.New("Deluge : " + env.Error.Message)
 	}
 	if out != nil {
-		return json.Unmarshal(env.Result, out)
+		return decodeReply(env.Result, "Deluge, "+method, out)
 	}
 	return nil
 }
