@@ -207,7 +207,7 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		*raw = data
 		return nil
 	}
-	return json.Unmarshal(data, out)
+	return decodeReply(data, "Draupnirr "+path, out)
 }
 
 // Me : GET /api/me — valide le jeton et renvoie le compte (+ source_tag).

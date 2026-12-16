@@ -325,6 +325,7 @@
         <label>Examiner au plus<input id="batchLimit" type="number" min="0" placeholder="tout le dossier"></label>
         <label>Publier au plus<input id="batchMax" type="number" min="0" placeholder="sans plafond"></label>
         <label title="Au-delà, l'entrée est ignorée sans être hachée : un dossier de plusieurs To (cross-seed, liens, collection) n'est pas une release.">Ignorer au-delà de (Go)<input id="batchMaxSize" type="number" min="0" value="300" placeholder="sans plafond"></label>
+        <label title="7 secondes au minimum (10 publications par minute). Augmente-la si ton client coupe la connexion pendant un lot.">Pause entre deux publications (s)<input id="batchGap" type="number" min="7" placeholder="7"></label>
       </div>
       <div id="batchSummary" hidden style="display:flex;flex-direction:column;gap:8px">
         <div class="row" style="align-items:center"><span class="mut" id="batchCount"></span><span class="grow"></span><b id="batchPct"></b></div>

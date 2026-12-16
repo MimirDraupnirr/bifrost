@@ -17,9 +17,40 @@ import (
 
 // MediaInfo n'est pas embarqué (bibliothèque C++) : on utilise le binaire du
 // système, et on dit comment l'installer s'il manque (docs/23 §6).
-func mediaInfoAvailable() bool {
-	_, err := exec.LookPath("mediainfo")
-	return err == nil
+func mediaInfoAvailable() bool { return mediaInfoPath() != "" }
+
+// mediaInfoPath : le PATH, puis les dossiers d'installation habituels. Une
+// application lancée par le bureau (macOS surtout) reçoit un PATH réduit, sans
+// Homebrew, et une session ouverte avant l'installation ne voit pas celui de
+// winget.
+func mediaInfoPath() string {
+	if p, err := exec.LookPath("mediainfo"); err == nil {
+		return p
+	}
+	return findExecutable("mediainfo", mediaInfoDirs())
+}
+
+func mediaInfoDirs() []string {
+	switch runtime.GOOS {
+	case "darwin":
+		return []string{"/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"}
+	case "windows":
+		winget := filepath.Join(os.Getenv("LOCALAPPDATA"), "Microsoft", "WinGet")
+		dirs, _ := filepath.Glob(filepath.Join(winget, "Packages", "MediaArea.MediaInfo_*"))
+		return append(dirs, filepath.Join(winget, "Links"))
+	}
+	return nil
+}
+
+// findExecutable : LookPath sur un chemin complet vérifie que le fichier est
+// exécutable (et ajoute .exe sous Windows).
+func findExecutable(name string, dirs []string) string {
+	for _, dir := range dirs {
+		if p, err := exec.LookPath(filepath.Join(dir, name)); err == nil {
+			return p
+		}
+	}
+	return ""
 }
 
 func mediaInfoInstallHint() string {
@@ -36,12 +67,13 @@ func mediaInfoInstallHint() string {
 // mediaInfo renvoie le rapport JSON, celui que /api/upload accepte tel quel.
 // Un dossier (album) rend un tableau, un objet par fichier.
 func mediaInfo(ctx context.Context, path string) (string, error) {
-	if !mediaInfoAvailable() {
+	bin := mediaInfoPath()
+	if bin == "" {
 		return "", errors.New("mediainfo introuvable — installe-le : " + mediaInfoInstallHint())
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "mediainfo", "--Output=JSON", "--", path)
+	cmd := exec.CommandContext(ctx, bin, "--Output=JSON", "--", path)
 	// Chemin accentué sous locale POSIX : MediaInfo rend {"media":null} en
 	// code 0. Forcer l'UTF-8 évite ce silence.
 	cmd.Env = append(os.Environ(), "LC_ALL=C.UTF-8")

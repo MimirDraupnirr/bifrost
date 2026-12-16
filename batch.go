@@ -95,6 +95,9 @@ type batchOpts struct {
 	// source). Absent = tout le dossier ; présent, seules celles-ci, même si
 	// d'autres sont apparues depuis : on ne publie que ce qui a été montré.
 	Include []string `json:"include"`
+	// Gap : secondes entre deux publications. Jamais sous 7 (10 publications
+	// par minute au plus) ; plus pour un client qui peine à suivre.
+	Gap int `json:"gap"`
 	// MaxSize : au-delà (octets), l'entrée est ignorée sans être hachée — un
 	// dossier de cross-seed ou de liens de plusieurs To n'est pas une release.
 	// 0 = aucun plafond ; la page envoie 300 Go par défaut.
@@ -273,7 +276,7 @@ func (s *server) batchStart(opts batchOpts) (*batchJob, error) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	j := &batchJob{Root: opts.Root, DryRun: opts.DryRun, Max: opts.Max, Limit: opts.Limit, OnlyVideo: opts.OnlyVideo && !opts.Music, Music: opts.Music,
-		Running: true, Started: time.Now(), cancel: cancel, catFilm: opts.CatFilm, catTV: opts.CatTV, albumSrc: source, publishGap: 7 * time.Second, maxSize: max(opts.MaxSize, 0)}
+		Running: true, Started: time.Now(), cancel: cancel, catFilm: opts.CatFilm, catTV: opts.CatTV, albumSrc: source, publishGap: time.Duration(min(max(opts.Gap, 7), 3600)) * time.Second, maxSize: max(opts.MaxSize, 0)}
 	if opts.Include != nil {
 		j.include = map[string]bool{}
 		for _, p := range opts.Include {
@@ -795,10 +798,10 @@ func (s *server) publishAndSeed(ctx context.Context, c *Client, r *batchRow, raw
 		if env.remote {
 			savePath = pathDir(r.Path)
 		}
-		if aerr := tc.Add(ctx, personalized, savePath, env.clientCfg.SkipCheck, env.clientCfg.Label); aerr != nil {
+		if aerr := addWithRetry(ctx, tc, personalized, savePath, env.clientCfg.SkipCheck, env.clientCfg.Label); aerr != nil {
 			return stPublished, "publié ; client : " + aerr.Error()
 		}
-		return stPublished, "publié et remis en seed"
+		return stPublished, seededDetail
 	}
 	return stPublished, "publié ; .torrent dans " + path.Base(saved)
 }
