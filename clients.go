@@ -464,6 +464,9 @@ type delugeClient struct {
 
 func (d *delugeClient) call(ctx context.Context, method string, params []any, out any) error {
 	d.id++
+	if params == nil {
+		params = []any{} // « null » fait planter Deluge : il attend toujours une liste
+	}
 	body, _ := json.Marshal(map[string]any{"method": method, "params": params, "id": d.id})
 	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, d.base+"/json", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -517,7 +520,8 @@ func (d *delugeClient) Test(ctx context.Context) (string, error) {
 		return "", err
 	}
 	var v string
-	err := d.call(ctx, "daemon.info", nil, &v)
+	// Deluge 2 : l'interface Web ne propose plus « daemon.info » (Unknown method).
+	err := d.call(ctx, "daemon.get_version", nil, &v)
 	return "Deluge " + v, err
 }
 
